@@ -1,0 +1,37 @@
+---
+# CIS 5.3 — Configure PAM and password policies
+
+- name: Install libpam-pwquality
+  ansible.builtin.apt:
+    name: libpam-pwquality
+    state: present
+
+- name: Configure password quality requirements
+  ansible.builtin.lineinfile:
+    path: /etc/security/pwquality.conf
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  loop:
+    - { regexp: '^# minlen',    line: 'minlen = 14' }
+    - { regexp: '^# dcredit',   line: 'dcredit = -1' }
+    - { regexp: '^# ucredit',   line: 'ucredit = -1' }
+    - { regexp: '^# lcredit',   line: 'lcredit = -1' }
+    - { regexp: '^# ocredit',   line: 'ocredit = -1' }
+    - { regexp: '^# maxrepeat', line: 'maxrepeat = 3' }
+    - { regexp: '^# usercheck', line: 'usercheck = 1' }
+
+- name: Set password aging policy in login.defs
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  loop:
+    - { regexp: '^PASS_MAX_DAYS', line: 'PASS_MAX_DAYS 90' }
+    - { regexp: '^PASS_MIN_DAYS', line: 'PASS_MIN_DAYS 7' }
+    - { regexp: '^PASS_WARN_AGE', line: 'PASS_WARN_AGE 14' }
+
+- name: Set UMASK to 027 (CIS 5.4.4)
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^UMASK'
+    line: 'UMASK 027'

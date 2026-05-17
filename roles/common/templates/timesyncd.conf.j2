@@ -1,0 +1,9 @@
+# Managed by Ansible — do not edit manually
+# roles/common/templates/timesyncd.conf.j2
+
+[Time]
+NTP={{ ntp_servers | join(' ') }}
+FallbackNTP=ntp.ubuntu.com
+RootDistanceMaxSec=5
+PollIntervalMinSec=32
+PollIntervalMaxSec=2048

@@ -1,0 +1,136 @@
+---
+# bootstrap.yml — Initial server configuration
+# Run this ONCE on freshly provisioned VMs before any other playbook.
+#
+# Usage:
+#   ansible-playbook -i inventory/staging playbooks/bootstrap.yml \
+#     -u ubuntu --private-key ~/.ssh/provisioning_key --ask-become-pass
+#
+# After bootstrap, the 'ansible' service account is created and subsequent
+# playbooks use that account automatically via ansible.cfg.
+
+- name: Bootstrap new servers
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    initial_user: ubuntu          # Cloud provider default user (GCP/AWS)
+    ansible_user_public_key: "{{ lookup('file', '~/.ssh/ansible_ed25519.pub') }}"
+
+  pre_tasks:
+    - name: Verify target OS
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution in ['Ubuntu', 'Debian']
+          - ansible_distribution_major_version | int >= 22
+        fail_msg: "This playbook supports Ubuntu 22.04+ / Debian 12+ only"
+        success_msg: "OS check passed: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+
+    - name: Wait for cloud-init to complete
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      failed_when: false
+
+  tasks:
+    - name: Update apt cache and upgrade all packages
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        cache_valid_time: 3600
+
+    - name: Install base packages
+      ansible.builtin.apt:
+        name: "{{ common_packages }}"
+        state: present
+
+    - name: Set system timezone
+      community.general.timezone:
+        name: "{{ timezone }}"
+
+    - name: Configure NTP (systemd-timesyncd)
+      ansible.builtin.template:
+        src: ../roles/common/templates/timesyncd.conf.j2
+        dest: /etc/systemd/timesyncd.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart timesyncd
+
+    - name: Create ansible service account
+      ansible.builtin.user:
+        name: "{{ ansible_service_user }}"
+        uid: "{{ ansible_service_uid }}"
+        shell: /bin/bash
+        create_home: true
+        state: present
+        system: false
+        comment: "Ansible automation account"
+
+    - name: Set up SSH authorized key for ansible user
+      ansible.posix.authorized_key:
+        user: "{{ ansible_service_user }}"
+        key: "{{ ansible_user_public_key }}"
+        state: present
+        exclusive: true
+
+    - name: Grant passwordless sudo to ansible user
+      ansible.builtin.copy:
+        content: "{{ ansible_service_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        dest: "/etc/sudoers.d/{{ ansible_service_user }}"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Set hostname
+      ansible.builtin.hostname:
+        name: "{{ inventory_hostname }}"
+
+    - name: Update /etc/hosts with hostname
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^127\.0\.1\.1'
+        line: "127.0.1.1 {{ inventory_hostname }}"
+
+    - name: Configure MOTD
+      ansible.builtin.template:
+        src: ../roles/common/templates/motd.j2
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Disable root SSH login
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^PermitRootLogin'
+        line: "PermitRootLogin no"
+      notify: Restart sshd
+
+    - name: Remove cloud provider default user sudoers
+      ansible.builtin.file:
+        path: "/etc/sudoers.d/90-cloud-init-users"
+        state: absent
+
+  handlers:
+    - name: Restart timesyncd
+      ansible.builtin.service:
+        name: systemd-timesyncd
+        state: restarted
+        enabled: true
+
+    - name: Restart sshd
+      ansible.builtin.service:
+        name: sshd
+        state: restarted
+
+  post_tasks:
+    - name: Bootstrap complete summary
+      ansible.builtin.debug:
+        msg:
+          - "✓ Bootstrap complete for {{ inventory_hostname }}"
+          - "✓ Ansible user created: {{ ansible_service_user }}"
+          - "✓ Hostname: {{ inventory_hostname }}"
+          - "✓ Timezone: {{ timezone }}"
+          - "→ Run site.yml next to apply full configuration"

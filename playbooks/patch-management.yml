@@ -1,0 +1,151 @@
+---
+# patch-management.yml — Automated security patching with validation
+#
+# Safe rolling update: patches hosts one at a time (serial: 1 for db/mon groups).
+# Sends a Slack notification on completion (configure webhook in vault).
+#
+# Usage:
+#   # Security updates only (recommended for prod)
+#   ansible-playbook -i inventory/production playbooks/patch-management.yml
+#
+#   # Full dist-upgrade (schedule during maintenance window)
+#   ansible-playbook -i inventory/production playbooks/patch-management.yml \
+#     -e "patch_full_upgrade=true"
+#
+#   # Dry run
+#   ansible-playbook -i inventory/production playbooks/patch-management.yml \
+#     -e "patch_dry_run=true"
+
+- name: Patch webservers (rolling, 50% at a time)
+  hosts: webservers
+  become: true
+  gather_facts: true
+  serial: "50%"
+  max_fail_percentage: 0
+
+  vars:
+    patch_full_upgrade: false
+    patch_dry_run: false
+    patch_reboot_if_needed: true
+    patch_reboot_timeout: 300
+
+  pre_tasks:
+    - name: Record pre-patch kernel version
+      ansible.builtin.command: uname -r
+      register: pre_patch_kernel
+      changed_when: false
+
+    - name: Check pending security updates
+      ansible.builtin.command: apt-get -s upgrade
+      register: pending_updates
+      changed_when: false
+
+    - name: Display pending updates count
+      ansible.builtin.debug:
+        msg: "{{ pending_updates.stdout_lines | select('match', '^Inst') | list | length }} packages to update on {{ inventory_hostname }}"
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 0
+      when: not patch_dry_run
+
+    - name: Apply security updates only
+      ansible.builtin.apt:
+        upgrade: safe
+        default_release: "{{ ansible_distribution_release }}-security"
+        autoremove: true
+        autoclean: true
+      register: security_patch_result
+      when:
+        - not patch_full_upgrade
+        - not patch_dry_run
+
+    - name: Apply full dist-upgrade
+      ansible.builtin.apt:
+        upgrade: dist
+        autoremove: true
+        autoclean: true
+      register: full_patch_result
+      when:
+        - patch_full_upgrade
+        - not patch_dry_run
+
+    - name: Check if reboot is required
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: Reboot if kernel/libraries updated
+      ansible.builtin.reboot:
+        msg: "Rebooting after security patching"
+        reboot_timeout: "{{ patch_reboot_timeout }}"
+        test_command: uptime
+      when:
+        - reboot_required.stat.exists
+        - patch_reboot_if_needed
+        - not patch_dry_run
+
+    - name: Wait for host to come back online
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: 120
+      when: reboot_required.stat.exists and patch_reboot_if_needed
+
+  post_tasks:
+    - name: Verify SSH is responding post-patch
+      ansible.builtin.wait_for:
+        port: "{{ ssh_port }}"
+        host: "{{ ansible_host }}"
+        timeout: 30
+      delegate_to: localhost
+      become: false
+
+    - name: Record post-patch kernel version
+      ansible.builtin.command: uname -r
+      register: post_patch_kernel
+      changed_when: false
+
+    - name: Patch summary
+      ansible.builtin.debug:
+        msg:
+          - "Host: {{ inventory_hostname }}"
+          - "Pre-patch kernel:  {{ pre_patch_kernel.stdout }}"
+          - "Post-patch kernel: {{ post_patch_kernel.stdout }}"
+          - "Rebooted: {{ reboot_required.stat.exists | bool }}"
+
+- name: Patch database servers (one at a time)
+  hosts: dbservers
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+  vars:
+    patch_full_upgrade: false
+    patch_dry_run: false
+    patch_reboot_if_needed: true
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+      when: not patch_dry_run
+
+    - name: Apply security updates
+      ansible.builtin.apt:
+        upgrade: safe
+        autoremove: true
+      when: not patch_dry_run
+
+    - name: Check if reboot required
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: Reboot DB server with pre-check
+      ansible.builtin.reboot:
+        reboot_timeout: 300
+      when:
+        - reboot_required.stat.exists
+        - patch_reboot_if_needed
+        - not patch_dry_run

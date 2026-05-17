@@ -1,0 +1,24 @@
+---
+# roles/security-hardening/tasks/main.yml
+# CIS Benchmark Level 1 — Ubuntu 22.04 LTS
+# Each section corresponds to a CIS control category.
+
+- name: Include SSH hardening tasks
+  ansible.builtin.import_tasks: ssh.yml
+  tags: [ssh, hardening]
+
+- name: Include UFW firewall tasks
+  ansible.builtin.import_tasks: ufw.yml
+  tags: [ufw, firewall, hardening]
+
+- name: Include auditd tasks
+  ansible.builtin.import_tasks: auditd.yml
+  tags: [auditd, hardening]
+
+- name: Include fail2ban tasks
+  ansible.builtin.import_tasks: fail2ban.yml
+  tags: [fail2ban, hardening]
+
+- name: Include PAM / password policy tasks
+  ansible.builtin.import_tasks: pam.yml
+  tags: [pam, hardening]

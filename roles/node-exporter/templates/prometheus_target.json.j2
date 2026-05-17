@@ -1,0 +1,11 @@
+[
+  {
+    "targets": ["{{ ansible_host }}:{{ node_exporter_port }}"],
+    "labels": {
+      "job":         "node",
+      "instance":    "{{ inventory_hostname }}",
+      "environment": "{{ group_names | first }}",
+      "os":          "{{ ansible_distribution | lower }}-{{ ansible_distribution_version }}"
+    }
+  }
+]

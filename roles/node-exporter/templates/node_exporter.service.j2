@@ -1,0 +1,30 @@
+# Managed by Ansible
+[Unit]
+Description=Prometheus node_exporter
+Documentation=https://github.com/prometheus/node_exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=node_exporter
+Group=node_exporter
+Type=simple
+Restart=on-failure
+RestartSec=5s
+ExecStart=/usr/local/bin/node_exporter \
+  --web.listen-address=":{{ node_exporter_port }}" \
+  --collector.textfile.directory=/var/lib/node_exporter/textfile_collector \
+  --collector.systemd \
+  --collector.processes \
+  --no-collector.arp \
+  --no-collector.ipvs
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

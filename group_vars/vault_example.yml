@@ -1,0 +1,13 @@
+---
+# vault_example.yml — EXAMPLE ONLY. Never commit real secrets.
+#
+# In production, encrypt this file with:
+#   ansible-vault encrypt group_vars/production/vault.yml
+#
+# Reference encrypted vars in plain group_vars files like:
+#   ansible_become_pass: "{{ vault_ansible_become_pass }}"
+
+vault_ansible_become_pass: "CHANGE_ME"
+vault_db_password: "CHANGE_ME"
+vault_slack_webhook_url: "https://hooks.slack.com/services/CHANGE/ME"
+vault_grafana_admin_password: "CHANGE_ME"

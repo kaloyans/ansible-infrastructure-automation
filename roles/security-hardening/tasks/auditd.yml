@@ -1,0 +1,37 @@
+---
+# CIS 4.1 — Configure System Accounting (auditd)
+
+- name: Install auditd and plugins
+  ansible.builtin.apt:
+    name:
+      - auditd
+      - audispd-plugins
+    state: present
+
+- name: Deploy auditd rules (CIS Level 1)
+  ansible.builtin.template:
+    src: auditd-rules.j2
+    dest: /etc/audit/rules.d/99-cis-hardening.rules
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart auditd
+
+- name: Configure auditd.conf (log rotation + size)
+  ansible.builtin.lineinfile:
+    path: /etc/audit/auditd.conf
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  loop:
+    - { regexp: '^max_log_file ',        line: 'max_log_file = 50' }
+    - { regexp: '^num_logs ',            line: 'num_logs = 5' }
+    - { regexp: '^max_log_file_action ', line: 'max_log_file_action = ROTATE' }
+    - { regexp: '^space_left_action ',   line: 'space_left_action = email' }
+    - { regexp: '^admin_space_left_action ', line: 'admin_space_left_action = halt' }
+  notify: Restart auditd
+
+- name: Enable and start auditd
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true

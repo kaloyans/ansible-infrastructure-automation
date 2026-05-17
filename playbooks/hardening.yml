@@ -1,0 +1,48 @@
+---
+# hardening.yml — CIS Benchmark Level 1 hardening for Ubuntu 22.04
+#
+# Applies security baseline across all managed hosts.
+# Safe to re-run (idempotent). Run after bootstrap.yml.
+#
+# Usage:
+#   ansible-playbook -i inventory/production playbooks/hardening.yml
+#   ansible-playbook -i inventory/production playbooks/hardening.yml --tags ssh
+#   ansible-playbook -i inventory/production playbooks/hardening.yml --limit webservers
+
+- name: Apply security hardening baseline
+  hosts: all
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Check OS compatibility
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_major_version | int >= 22
+        fail_msg: "Hardening playbook requires Ubuntu 22.04+"
+
+  roles:
+    - role: security-hardening
+      tags: [hardening]
+
+  post_tasks:
+    - name: Run Lynis audit (if installed)
+      ansible.builtin.command: lynis audit system --quiet --no-colors
+      register: lynis_result
+      changed_when: false
+      failed_when: false
+      tags: [audit]
+
+    - name: Display Lynis hardening index
+      ansible.builtin.debug:
+        msg: "Lynis hardening index: {{ lynis_result.stdout | regex_search('Hardening index : (\\d+)', '\\1') | first | default('N/A') }}"
+      when: lynis_result.rc is defined and lynis_result.rc == 0
+      tags: [audit]
+
+    - name: Verify SSH service is running
+      ansible.builtin.service:
+        name: sshd
+        state: started
+        enabled: true
+      tags: [always]

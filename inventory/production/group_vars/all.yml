@@ -1,0 +1,60 @@
+---
+# Variables applied to ALL hosts in production
+
+# Timezone
+timezone: "Europe/Sofia"
+
+# NTP servers (use regional pool)
+ntp_servers:
+  - 0.bg.pool.ntp.org
+  - 1.europe.pool.ntp.org
+  - 2.europe.pool.ntp.org
+
+# System packages installed on every host
+common_packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - iotop
+  - net-tools
+  - tcpdump
+  - strace
+  - lsof
+  - unzip
+  - jq
+  - git
+  - python3-pip
+  - auditd
+  - fail2ban
+  - ufw
+  - rsyslog
+
+# Ansible service account
+ansible_service_user: ansible
+ansible_service_uid: 9000
+ansible_sudoers_nopasswd: true
+
+# SSH hardening
+ssh_port: 22
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+ssh_max_auth_tries: 3
+ssh_client_alive_interval: 300
+ssh_client_alive_count_max: 2
+
+# UFW — allowed ingress ports (egress is open by default)
+ufw_rules:
+  - { port: "{{ ssh_port }}", proto: tcp, rule: allow, comment: "SSH" }
+
+# Log shipping
+rsyslog_remote_host: "10.0.3.20"
+rsyslog_remote_port: 514
+rsyslog_protocol: tcp
+
+# Monitoring
+node_exporter_version: "1.7.0"
+node_exporter_port: 9100
+
+# Vault-encrypted variables (see vault.yml)
+# vault_ansible_become_pass: !vault ...

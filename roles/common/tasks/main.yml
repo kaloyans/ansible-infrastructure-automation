@@ -1,0 +1,103 @@
+---
+# roles/common/tasks/main.yml
+# Base OS configuration applied to every managed host.
+
+- name: Ensure apt cache is fresh
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [packages]
+
+- name: Install common packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+  tags: [packages]
+
+- name: Remove unused packages
+  ansible.builtin.apt:
+    autoremove: true
+    autoclean: true
+  tags: [packages]
+
+- name: Set system timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+  notify: Restart cron
+  tags: [timezone]
+
+- name: Configure NTP (systemd-timesyncd)
+  ansible.builtin.template:
+    src: timesyncd.conf.j2
+    dest: /etc/systemd/timesyncd.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart timesyncd
+  tags: [ntp]
+
+- name: Enable and start timesyncd
+  ansible.builtin.systemd:
+    name: systemd-timesyncd
+    state: started
+    enabled: true
+  tags: [ntp]
+
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+  tags: [hostname]
+
+- name: Update /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1'
+    line: "127.0.1.1 {{ inventory_hostname }}"
+  tags: [hostname]
+
+- name: Configure MOTD
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    owner: root
+    group: root
+    mode: "0644"
+  tags: [motd]
+
+- name: Disable default Ubuntu MOTD scripts
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0644"
+  loop:
+    - /etc/update-motd.d/10-help-text
+    - /etc/update-motd.d/50-motd-news
+  failed_when: false
+  tags: [motd]
+
+- name: Apply sysctl performance and security tuning
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/99-custom.conf
+  loop: "{{ sysctl_settings }}"
+  tags: [sysctl]
+
+- name: Configure rsyslog remote shipping
+  ansible.builtin.template:
+    src: rsyslog-remote.conf.j2
+    dest: /etc/rsyslog.d/50-remote.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart rsyslog
+  when: rsyslog_remote_host is defined
+  tags: [logging]
+
+- name: Ensure rsyslog is running
+  ansible.builtin.service:
+    name: rsyslog
+    state: started
+    enabled: true
+  tags: [logging]

@@ -1,0 +1,18 @@
+---
+# Webserver-specific variables
+
+ufw_rules:
+  - { port: "{{ ssh_port }}", proto: tcp, rule: allow, comment: "SSH" }
+  - { port: "80",  proto: tcp, rule: allow, comment: "HTTP" }
+  - { port: "443", proto: tcp, rule: allow, comment: "HTTPS" }
+  - { port: "9100", proto: tcp, rule: allow, src: "10.0.3.11", comment: "Prometheus scrape" }
+
+# Nginx
+nginx_worker_processes: auto
+nginx_worker_connections: 1024
+nginx_keepalive_timeout: 65
+nginx_client_max_body_size: "50m"
+
+# SSL
+ssl_certificate_path: /etc/ssl/certs/server.crt
+ssl_certificate_key_path: /etc/ssl/private/server.key

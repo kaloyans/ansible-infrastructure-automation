@@ -1,0 +1,36 @@
+---
+# CIS 3.5 — Firewall Configuration (UFW)
+
+- name: Install UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Reset UFW to defaults (clean slate)
+  community.general.ufw:
+    state: reset
+  changed_when: false
+
+- name: Set default incoming policy to deny
+  community.general.ufw:
+    default: deny
+    direction: incoming
+
+- name: Set default outgoing policy to allow
+  community.general.ufw:
+    default: allow
+    direction: outgoing
+
+- name: Apply UFW rules from group_vars
+  community.general.ufw:
+    rule: "{{ item.rule }}"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    src: "{{ item.src | default('any') }}"
+    comment: "{{ item.comment | default('') }}"
+  loop: "{{ ufw_rules }}"
+
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled
+  notify: Reload UFW

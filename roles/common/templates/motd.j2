@@ -1,0 +1,16 @@
+################################################################################
+#                                                                              #
+#   {{ inventory_hostname | center(76) }}   #
+#                                                                              #
+#   Environment : {{ (group_names | first) | center(62) }}   #
+#   Managed by  : Ansible (ansible-infrastructure-automation)                 #
+#                                                                              #
+#   !! Unauthorized access is prohibited. All sessions are logged. !!         #
+#                                                                              #
+################################################################################
+
+  OS      : {{ ansible_distribution }} {{ ansible_distribution_version }}
+  Kernel  : {{ ansible_kernel }}
+  CPU     : {{ ansible_processor_vcpus }} vCPU(s)
+  Memory  : {{ (ansible_memtotal_mb / 1024) | round(1) }} GB
+
